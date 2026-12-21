@@ -3,7 +3,7 @@ const globalForDb = globalThis as typeof globalThis & { builderPool?: Pool }
 export function getDbPool() {
  const url = process.env.DATABASE_URL
  if (!url) throw new Error('DATABASE_URL is not configured')
- if (!globalForDb.builderPool) globalForDb.builderPool = new Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX ?? 5), idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000, application_name: 'ocodejs-web-app-builder' })
+ if (!globalForDb.builderPool) globalForDb.builderPool = new Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX ?? 5), idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000, application_name: 'ocodejs-web-app-builder', ssl: process.env.DATABASE_SSL === 'require' ? { rejectUnauthorized: true } : undefined })
  return globalForDb.builderPool
 }
 export async function withTenantTransaction<T>(tenantId: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
