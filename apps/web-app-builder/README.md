@@ -11,7 +11,7 @@ An isolated Next.js application package for the OCodejs browser IDE / web app bu
 - File paths reject absolute paths, traversal segments, backslashes and NUL; individual file content is capped at 1 MiB.
 - File and project mutations create audit events.
 
-This is an implementation stage, not a production-ready builder. No database has been provisioned, no migration has been applied, and no database-backed tenant-isolation test or build has been run from this connector session. Run `npm run test:tenant-isolation` with `DATABASE_URL_TEST` set to a dedicated test database and a non-owner runtime role after applying both migrations.
+This is an implementation stage, not a production-ready builder. A dedicated Neon PostgreSQL project has been provisioned in AWS ap-southeast-1, database `builder`, PostgreSQL 17. Both workspace and replay-protection migrations have been applied. The `builder_runtime` role is non-superuser, does not have BYPASSRLS, and does not own the workspace tables. A live SQL isolation check confirmed that tenant A cannot read or update tenant B projects and cannot see tenant B nonces. The repository integration test has been added but has not yet been run through `npm run test:tenant-isolation`.
 
 ## Workspace API
 
@@ -35,7 +35,7 @@ The gateway must derive tenant identity from its authenticated session; it must 
 
 ## Database setup
 
-Requires Node.js 22+ and PostgreSQL 15+ (Neon PostgreSQL is suitable). Configure `DATABASE_URL`, `DATABASE_SSL=require`, and `BUILDER_INTERNAL_API_SECRET`. Apply `db/migrations/001_workspace.sql` and `db/migrations/002_request_replay.sql` with a migration role before enabling routes. Do not use an owner/superuser connection as the runtime role because it can bypass row-level security.
+Requires Node.js 22+ and PostgreSQL 15+ (Neon PostgreSQL is suitable). Provisioned database: Neon project `ocodejs-web-app-builder` (`morning-dust-68065321`), default branch `main`, database `builder`, PostgreSQL 17, AWS ap-southeast-1. Runtime role: `builder_runtime` (least-privilege read/write role; no superuser or BYPASSRLS). Configure `DATABASE_URL` using this role's connection string, `DATABASE_SSL=require`, and `BUILDER_INTERNAL_API_SECRET` in the actual server deployment's encrypted environment settings. Never commit credentials. The two migrations are already applied to this database; use a separate migration role for future schema changes. Do not use an owner/superuser connection as the runtime role because it can bypass row-level security.
 
 ## Integration boundaries
 
