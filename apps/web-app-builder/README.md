@@ -1,61 +1,55 @@
 # OCodejs Web App Builder
 
-An isolated Next.js application package for the OCodejs browser IDE / web application builder. It is added under `apps/web-app-builder` so the existing `ocode-js` utility package, exports, and release workflow remain unchanged.
+An isolated Next.js application package for the OCodejs browser IDE / web app builder. It does not alter the root utility package or its release configuration.
 
-## Product scope
+## Current implementation
 
-- Browser IDE: project explorer, editor, terminal panel, live preview, responsive device preview.
-- AI coding assistant: generate plans, propose file changes, explain code, and apply reviewed patches.
-- App targets: SPA, PWA, and server-rendered/dynamic web applications.
-- Imports: GitHub repositories and Figma designs, with explicit user authorization.
-- Platform services: project database, authentication, environment variables, deployment and audit history.
-- Voice: optional ElevenLabs conversational interface for hands-free assistant interaction.
+- Initial browser IDE shell and preview scaffold.
+- Server-side PostgreSQL workspace layer: create/list projects and list/read/write/delete project files.
+- Tenant context is accepted only through a server-to-server HMAC assertion. The secret must remain in a trusted backend; do not call these routes directly from browser code.
+- PostgreSQL migration enables and forces row-level security for project, file, and audit tables.
+- File paths reject absolute paths, traversal segments, backslashes and NUL; individual file content is capped at 1 MiB.
+- File and project mutations create audit events.
+
+This is an implementation stage, not a production-ready builder. No database has been provisioned, no migration has been applied, and no build or integration tests have been run from this connector session.
+
+## Workspace API
+
+All routes require these headers from a trusted server-side gateway:
+
+- `x-builder-tenant-id`: tenant UUID resolved by the gateway after authenticating the user.
+- `x-builder-timestamp`: Unix timestamp in seconds, accepted within five minutes.
+- `x-builder-signature`: lowercase/uppercase hex HMAC-SHA256 of `timestamp.tenantId` using `BUILDER_INTERNAL_API_SECRET`.
+
+Endpoints:
+
+- `GET /api/projects` — list projects for the authenticated tenant.
+- `POST /api/projects` — create a project with JSON body `{ "name": "..." }
+- `GET /api/projects/:projectId/files` — list file metadata.
+- `GET /api/projects/:projectId/files?path=src%2Fpage.tsx` — read one file.
+- `PUT /api/projects/:projectId/files` — write JSON body `{ "path": "src/page.tsx", "content": "..." }
+- `DELETE /api/projects/:projectId/files?path=src%2Fpage.tsx` — delete one file.
+
+The gateway must derive tenant identity from its authenticated session; it must never accept an arbitrary tenant ID from an untrusted browser. Use a dedicated PostgreSQL runtime role that does not own the tables and does not have BYPASSRLS. Apply migrations with a separate migration role. The current HMAC assertion has a five-minute validity window; add nonce/replay storage before exposing the gateway beyond a trusted private network.
+
+## Database setup
+
+Requires Node.js 22+ and PostgreSQL 15+ (Neon PostgreSQL is suitable). Configure `DATABASE_URL`, `DATABASE_SSL=require`, and `BUILDER_INTERNAL_API_SECRET`. Apply `db/migrations/001_workspace.sql` with a migration role before enabling routes. Do not use an owner/superuser connection as the runtime role because it can bypass row-level security.
 
 ## Integration boundaries
 
 ### Morphic
 
-The connected private repository `opeclax-sandbox/morphic-ai-answer-engine-generative-ui` is an AI search and Generative UI application, not a builder API. Its current `/api/chat` route is session-, cookie-, usage-limit-, and provider-aware. It must not be treated as an unauthenticated generic API or called with browser-exposed service credentials.
-
-The intended integration is a versioned server-to-server adapter that reuses Morphic's research/search and Generative UI capabilities while keeping builder project operations in OCodejs. Before enabling it, implement and test a scoped service identity, tenant/user mapping, request signing, quotas, streaming protocol, and an allowlisted tool contract. Until then, the UI reports Morphic as not connected.
+The connected Morphic repository is an AI search and Generative UI app, not an unauthenticated builder API. Its existing chat route is session/cookie/usage-aware. A versioned server-to-server adapter, scoped identity, user/tenant mapping, streaming contract, quotas and allowlisted tools are still required.
 
 ### ElevenLabs
 
-ElevenLabs is an optional voice interaction layer, not the source of truth for code generation, repository writes, deployment, or database administration. The server must create signed/session credentials and map approved voice intents to the same permission-checked builder API used by the text assistant. API keys must remain server-side. Voice-triggered file changes, imports, and deployments require the same review/confirmation gates as UI actions.
+ElevenLabs is an optional voice interface, not the source of truth for code generation or deployment. Voice actions must use the same permission-checked builder APIs and confirmation gates as text actions. Credentials and session creation stay server-side.
 
 ### GitHub and Figma
 
-Use GitHub App installation or OAuth with least-privilege repository scopes. Imports must be read-only by default; branch creation and commits require explicit user action. Figma import must use OAuth and the official API, preserving source file references and mapping nodes to editable components.
+Imports should be read-only by default and use least-privilege OAuth/App scopes. Repository writes require explicit user approval. Figma import should use the official API and preserve source references.
 
-### Database and authentication
+### Runtime and publishing
 
-Use a tenant-aware PostgreSQL schema with per-project ownership, row-level security, audit records, and migrations. Keep authentication provider-neutral behind an adapter; do not assume credentials or a database already exist. Secrets and environment variables are server-side only.
-
-## Current implementation status
-
-This branch adds an isolated Next.js app package, initial IDE shell, styling, and a health endpoint that explicitly reports all external integrations as unconfigured. It is a foundation scaffold, not a completed or production-ready builder. No cloud resources, OAuth apps, database, API keys, or production deployment have been created.
-
-## Local development
-
-Requires Node.js 22+.
-
-```sh
-cd apps/web-app-builder
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-Open http://localhost:3000.
-
-## Planned implementation sequence
-
-1. Complete IDE shell and workspace state model.
-2. Add isolated preview/runtime with resource limits and no host filesystem access.
-3. Add project file API, snapshots, patch review, undo, and audit trail.
-4. Implement Morphic service adapter after agreeing and testing the service-auth contract.
-5. Implement GitHub import/export and Figma import.
-6. Add PostgreSQL persistence, tenant-aware auth, and project permissions.
-7. Add deployment adapters and SPA/PWA/server-rendered build pipelines.
-8. Add ElevenLabs voice sessions and permission-mapped client tools.
-9. Add end-to-end, security, abuse, and integration tests before production rollout.
+The current preview is a static scaffold, not an execution sandbox. A separate isolated runtime with resource/network limits, ephemeral filesystem, no host secrets, and explicit build artifact handoff remains to be implemented. SPA, PWA and dynamic web publishing are not yet implemented.
