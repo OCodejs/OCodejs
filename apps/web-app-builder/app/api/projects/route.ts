@@ -4,12 +4,12 @@ import { isValidProjectName } from '@/lib/workspace-validation'
 export const runtime='nodejs'
 export const dynamic='force-dynamic'
 export async function GET(request: Request) {
- const auth=requireInternalTenant(request); if(isResponse(auth)) return auth
+ const auth=await requireInternalTenant(request); if(isResponse(auth)) return auth
  try { const projects=await withTenantTransaction(auth.tenantId,async db=>(await db.query('SELECT id,name,created_at,updated_at FROM builder_projects ORDER BY updated_at DESC')).rows); return Response.json({projects}) }
  catch(e) { console.error('projects.list_failed',e); return Response.json({error:'Project storage is unavailable'},{status:503}) }
 }
 export async function POST(request: Request) {
- const auth=requireInternalTenant(request); if(isResponse(auth)) return auth
+ const auth=await requireInternalTenant(request); if(isResponse(auth)) return auth
  let body: unknown; try { body=await request.json() } catch { return Response.json({error:'Invalid JSON body'},{status:400}) }
  const name=typeof body==='object'&&body!==null&&'name' in body?body.name:undefined
  if(!isValidProjectName(name)) return Response.json({error:'Project name must contain 1–80 characters'},{status:400})
