@@ -51,7 +51,7 @@ test('PostgreSQL RLS isolates tenant reads and writes', { skip: !url }, async ()
     const visible = await asTenant(tenantB, async db => db.query('SELECT name FROM builder_projects WHERE id=$1', [projectB]))
     assert.equal(visible.rowCount, 1, 'tenant B must retain access to its own project')
   } finally {
-    if (projectA) await asTenant(tenantA, db => db.query('DELETE FROM builder_projects WHERE id=$1', [projectA]))
+    if (projectA) await asTenant(tenantA, async db => { await db.query('DELETE FROM builder_audit_events WHERE project_id=$1', [projectA]); await db.query('DELETE FROM builder_projects WHERE id=$1', [projectA]) })
     if (projectB) await asTenant(tenantB, db => db.query('DELETE FROM builder_projects WHERE id=$1', [projectB]))
     await pool.end()
   }
