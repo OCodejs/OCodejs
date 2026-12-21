@@ -18,7 +18,8 @@ This is an implementation stage, not a production-ready builder. No database has
 All routes require these headers from a trusted server-side gateway:
 
 - `x-builder-tenant-id`: tenant UUID resolved by the gateway after authenticating the user.
-- `x-builder-timestamp`: Unix timestamp in seconds, accepted within five minutes.\n- `x-builder-request-id`: a fresh UUID for every request; the database rejects a repeated `(tenant_id, request_id)`.
+- `x-builder-timestamp`: Unix timestamp in seconds, accepted within five minutes.
+- `x-builder-request-id`: a fresh UUID for every request; the database rejects a repeated `(tenant_id, request_id)`.
 - `x-builder-signature`: lowercase/uppercase hex HMAC-SHA256 of `timestamp.tenantId.requestId.HTTP_METHOD.pathname` using `BUILDER_INTERNAL_API_SECRET`.
 
 Endpoints:
