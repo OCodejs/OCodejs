@@ -19,7 +19,7 @@ All routes require these headers from a trusted server-side gateway:
 
 - `x-builder-tenant-id`: tenant UUID resolved by the gateway after authenticating the user.
 - `x-builder-timestamp`: Unix timestamp in seconds, accepted within five minutes.
-- `x-builder-signature`: lowercase/uppercase hex HMAC-SHA256 of `timestamp.tenantId` using `BUILDER_INTERNAL_API_SECRET`.
+- `x-builder-signature`: lowercase/uppercase hex HMAC-SHA256 of `timestamp.tenantId.HTTP_METHOD.pathname` using `BUILDER_INTERNAL_API_SECRET`.
 
 Endpoints:
 
@@ -30,7 +30,7 @@ Endpoints:
 - `PUT /api/projects/:projectId/files` — write JSON body `{ "path": "src/page.tsx", "content": "..." }
 - `DELETE /api/projects/:projectId/files?path=src%2Fpage.tsx` — delete one file.
 
-The gateway must derive tenant identity from its authenticated session; it must never accept an arbitrary tenant ID from an untrusted browser. Use a dedicated PostgreSQL runtime role that does not own the tables and does not have BYPASSRLS. Apply migrations with a separate migration role. The current HMAC assertion has a five-minute validity window; add nonce/replay storage before exposing the gateway beyond a trusted private network.
+The gateway must derive tenant identity from its authenticated session; it must never accept an arbitrary tenant ID from an untrusted browser. Use a dedicated PostgreSQL runtime role that does not own the tables and does not have BYPASSRLS. Apply migrations with a separate migration role. The five-minute timestamp window does not prevent replay of the same signed request; add nonce/replay storage before exposing the gateway beyond a trusted private network.
 
 ## Database setup
 
