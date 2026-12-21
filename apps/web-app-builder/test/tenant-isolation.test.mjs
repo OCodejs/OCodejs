@@ -28,8 +28,12 @@ test('PostgreSQL RLS isolates tenant reads and writes', { skip: !url }, async ()
 
     projectA = await asTenant(tenantA, async db => (await db.query(
       "INSERT INTO builder_projects(tenant_id,name) VALUES($1,'tenant-a-test') RETURNING id", [tenantA])).rows[0].id)
-    projectB = await asTenant(tenantB, async db => (await db.query(
-      "INSERT INTO builder_projects(tenant_id,name) VALUES($1,'tenant-b-test') RETURNING id", [tenantB])).rows[0].id)
+    projectB = await asTenant(tenantB, async db => {
+      const id = (await db.query(
+        "INSERT INTO builder_projects(tenant_id,name) VALUES($1,'tenant-b-test') RETURNING id", [tenantB])).rows[0].id
+      await db.query("INSERT INTO builder_audit_events(tenant_id,project_id,event_type) VALUES($1,$2,'test.b')", [tenantB, id])
+      return id
+    })
 
     await asTenant(tenantA, async db => {
       await db.query("INSERT INTO builder_project_files(tenant_id,project_id,path,content) VALUES($1,$2,'private.txt','A secret')", [tenantA, projectA])
@@ -52,7 +56,7 @@ test('PostgreSQL RLS isolates tenant reads and writes', { skip: !url }, async ()
     assert.equal(visible.rowCount, 1, 'tenant B must retain access to its own project')
   } finally {
     if (projectA) await asTenant(tenantA, async db => { await db.query('DELETE FROM builder_audit_events WHERE project_id=$1', [projectA]); await db.query('DELETE FROM builder_projects WHERE id=$1', [projectA]) })
-    if (projectB) await asTenant(tenantB, db => db.query('DELETE FROM builder_projects WHERE id=$1', [projectB]))
+    if (projectB) await asTenant(tenantB, async db => { await db.query('DELETE FROM builder_audit_events WHERE project_id=$1', [projectB]); await db.query('DELETE FROM builder_projects WHERE id=$1', [projectB]) })
     await pool.end()
   }
 })
