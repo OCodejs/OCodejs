@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS builder_projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, name varchar(80) NOT NULL CHECK(length(btrim(name)) BETWEEN 1 AND 80), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(tenant_id,id));
+CREATE INDEX IF NOT EXISTS builder_projects_tenant_updated_idx ON builder_projects(tenant_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS builder_project_files (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, project_id uuid NOT NULL, path varchar(1024) NOT NULL CHECK(length(path) BETWEEN 1 AND 1024), content text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), FOREIGN KEY(tenant_id,project_id) REFERENCES builder_projects(tenant_id,id) ON DELETE CASCADE, UNIQUE(project_id,path));
+CREATE INDEX IF NOT EXISTS builder_project_files_tenant_project_idx ON builder_project_files(tenant_id,project_id,path);
+CREATE TABLE IF NOT EXISTS builder_audit_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL, project_id uuid, event_type varchar(80) NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now(), FOREIGN KEY(tenant_id,project_id) REFERENCES builder_projects(tenant_id,id) ON DELETE SET NULL);
+CREATE INDEX IF NOT EXISTS builder_audit_tenant_created_idx ON builder_audit_events(tenant_id,created_at DESC);
+ALTER TABLE builder_projects ENABLE ROW LEVEL SECURITY; ALTER TABLE builder_projects FORCE ROW LEVEL SECURITY;
+ALTER TABLE builder_project_files ENABLE ROW LEVEL SECURITY; ALTER TABLE builder_project_files FORCE ROW LEVEL SECURITY;
+ALTER TABLE builder_audit_events ENABLE ROW LEVEL SECURITY; ALTER TABLE builder_audit_events FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS builder_projects_tenant_policy ON builder_projects;
+CREATE POLICY builder_projects_tenant_policy ON builder_projects USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid) WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+DROP POLICY IF EXISTS builder_files_tenant_policy ON builder_project_files;
+CREATE POLICY builder_files_tenant_policy ON builder_project_files USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid) WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+DROP POLICY IF EXISTS builder_audit_tenant_policy ON builder_audit_events;
+CREATE POLICY builder_audit_tenant_policy ON builder_audit_events USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid) WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
