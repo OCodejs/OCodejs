@@ -8,12 +8,12 @@ type Context={params:Promise<{projectId:string}>}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 async function exists(db:PoolClient,id:string){return UUID.test(id)&&(await db.query('SELECT id FROM builder_projects WHERE id=$1',[id])).rowCount===1}
 export async function GET(request:Request,context:Context){
- const auth=requireInternalTenant(request); if(isResponse(auth))return auth; const {projectId}=await context.params
+ const auth=await requireInternalTenant(request); if(isResponse(auth))return auth; const {projectId}=await context.params
  try { const result=await withTenantTransaction(auth.tenantId,async db=>{ if(!await exists(db,projectId))return null; const raw=new URL(request.url).searchParams.get('path'); if(raw!==null){const path=normalizeProjectPath(raw);if(!path)return {invalid:true as const};return {file:(await db.query('SELECT path,content,octet_length(content) AS size_bytes,updated_at FROM builder_project_files WHERE project_id=$1 AND path=$2',[projectId,path])).rows[0]??null}} return {files:(await db.query('SELECT path,octet_length(content) AS size_bytes,updated_at FROM builder_project_files WHERE project_id=$1 ORDER BY path LIMIT 1000',[projectId])).rows} }); if(result===null)return Response.json({error:'Project not found'},{status:404}); if('invalid' in result)return Response.json({error:'Invalid file path'},{status:400}); return Response.json(result) }
  catch(e){console.error('files.read_failed',e);return Response.json({error:'Project storage is unavailable'},{status:503})}
 }
 export async function PUT(request:Request,context:Context){
- const auth=requireInternalTenant(request);if(isResponse(auth))return auth;const {projectId}=await context.params
+ const auth=await requireInternalTenant(request);if(isResponse(auth))return auth;const {projectId}=await context.params
  if(Number(request.headers.get('content-length')??0)>MAX_FILE_BYTES+8192)return Response.json({error:'Request body too large'},{status:413})
  let body:unknown;try{body=await request.json()}catch{return Response.json({error:'Invalid JSON body'},{status:400})}
  const pathValue=typeof body==='object'&&body!==null&&'path'in body?body.path:undefined,content=typeof body==='object'&&body!==null&&'content'in body?body.content:undefined
@@ -23,7 +23,7 @@ export async function PUT(request:Request,context:Context){
  catch(e){console.error('files.write_failed',e);return Response.json({error:'Project storage is unavailable'},{status:503})}
 }
 export async function DELETE(request:Request,context:Context){
- const auth=requireInternalTenant(request);if(isResponse(auth))return auth;const {projectId}=await context.params;const path=normalizeProjectPath(new URL(request.url).searchParams.get('path'));if(!path)return Response.json({error:'Valid path query parameter required'},{status:400})
+ const auth=await requireInternalTenant(request);if(isResponse(auth))return auth;const {projectId}=await context.params;const path=normalizeProjectPath(new URL(request.url).searchParams.get('path'));if(!path)return Response.json({error:'Valid path query parameter required'},{status:400})
  try{const deleted=await withTenantTransaction(auth.tenantId,async db=>{if(!await exists(db,projectId))return null;const result=await db.query('DELETE FROM builder_project_files WHERE project_id=$1 AND path=$2 RETURNING path',[projectId,path]);if(result.rowCount)await db.query('INSERT INTO builder_audit_events(tenant_id,project_id,event_type,metadata) VALUES($1,$2,$3,$4)',[auth.tenantId,projectId,'file.deleted',JSON.stringify({path})]);return result.rowCount===1});if(deleted===null)return Response.json({error:'Project not found'},{status:404});if(!deleted)return Response.json({error:'File not found'},{status:404});return Response.json({deleted:true,path})}
  catch(e){console.error('files.delete_failed',e);return Response.json({error:'Project storage is unavailable'},{status:503})}
 }
