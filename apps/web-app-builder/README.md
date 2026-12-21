@@ -11,15 +11,15 @@ An isolated Next.js application package for the OCodejs browser IDE / web app bu
 - File paths reject absolute paths, traversal segments, backslashes and NUL; individual file content is capped at 1 MiB.
 - File and project mutations create audit events.
 
-This is an implementation stage, not a production-ready builder. No database has been provisioned, no migration has been applied, and no build or integration tests have been run from this connector session.
+This is an implementation stage, not a production-ready builder. No database has been provisioned, no migration has been applied, and no database-backed tenant-isolation test or build has been run from this connector session. Run `npm run test:tenant-isolation` with `DATABASE_URL_TEST` set to a dedicated test database and a non-owner runtime role after applying both migrations.
 
 ## Workspace API
 
 All routes require these headers from a trusted server-side gateway:
 
 - `x-builder-tenant-id`: tenant UUID resolved by the gateway after authenticating the user.
-- `x-builder-timestamp`: Unix timestamp in seconds, accepted within five minutes.
-- `x-builder-signature`: lowercase/uppercase hex HMAC-SHA256 of `timestamp.tenantId.HTTP_METHOD.pathname` using `BUILDER_INTERNAL_API_SECRET`.
+- `x-builder-timestamp`: Unix timestamp in seconds, accepted within five minutes.\n- `x-builder-request-id`: a fresh UUID for every request; the database rejects a repeated `(tenant_id, request_id)`.
+- `x-builder-signature`: lowercase/uppercase hex HMAC-SHA256 of `timestamp.tenantId.requestId.HTTP_METHOD.pathname` using `BUILDER_INTERNAL_API_SECRET`.
 
 Endpoints:
 
@@ -30,11 +30,11 @@ Endpoints:
 - `PUT /api/projects/:projectId/files` — write JSON body `{ "path": "src/page.tsx", "content": "..." }
 - `DELETE /api/projects/:projectId/files?path=src%2Fpage.tsx` — delete one file.
 
-The gateway must derive tenant identity from its authenticated session; it must never accept an arbitrary tenant ID from an untrusted browser. Use a dedicated PostgreSQL runtime role that does not own the tables and does not have BYPASSRLS. Apply migrations with a separate migration role. The five-minute timestamp window does not prevent replay of the same signed request; add nonce/replay storage before exposing the gateway beyond a trusted private network.
+The gateway must derive tenant identity from its authenticated session; it must never accept an arbitrary tenant ID from an untrusted browser. Use a dedicated PostgreSQL runtime role that does not own the tables and does not have BYPASSRLS. Apply migrations with a separate migration role. Every request ID is consumed in a PostgreSQL transaction before the route executes; a repeated ID is rejected. The nonce table is tenant-scoped by RLS and retains IDs for ten minutes. If the nonce store is unavailable, authorization fails closed with HTTP 503. The gateway must generate a cryptographically random UUID for each request and sign it.
 
 ## Database setup
 
-Requires Node.js 22+ and PostgreSQL 15+ (Neon PostgreSQL is suitable). Configure `DATABASE_URL`, `DATABASE_SSL=require`, and `BUILDER_INTERNAL_API_SECRET`. Apply `db/migrations/001_workspace.sql` with a migration role before enabling routes. Do not use an owner/superuser connection as the runtime role because it can bypass row-level security.
+Requires Node.js 22+ and PostgreSQL 15+ (Neon PostgreSQL is suitable). Configure `DATABASE_URL`, `DATABASE_SSL=require`, and `BUILDER_INTERNAL_API_SECRET`. Apply `db/migrations/001_workspace.sql` and `db/migrations/002_request_replay.sql` with a migration role before enabling routes. Do not use an owner/superuser connection as the runtime role because it can bypass row-level security.
 
 ## Integration boundaries
 
