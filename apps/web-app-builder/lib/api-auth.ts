@@ -13,7 +13,7 @@ export async function requireInternalTenant(req: Request): Promise<TenantContext
   const seconds = Number(timestamp)
   const now = Math.floor(Date.now() / 1000)
 
-  if (!secret || !/^\\d{10}$/.test(timestamp) || !Number.isSafeInteger(seconds) ||
+  if (!secret || !/^\d{10}$/.test(timestamp) || !Number.isSafeInteger(seconds) ||
       Math.abs(now - seconds) > 300 || !UUID.test(tenantId) || !UUID.test(requestId) ||
       !/^[a-f0-9]{64}$/i.test(signature)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
