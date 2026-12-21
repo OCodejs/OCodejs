@@ -1,5 +1,4 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap');
-@import "tailwindcss";
 :root{color-scheme:dark;--bg:#08090b;--panel:#0d0f12;--panel2:#111418;--line:#252a30;--muted:#7f8994;--text:#e7ebef;--accent:#a6d9dc}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
