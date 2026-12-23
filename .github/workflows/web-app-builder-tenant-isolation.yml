@@ -1,0 +1,51 @@
+name: Web App Builder tenant isolation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/web-app-builder/**"
+      - ".github/workflows/web-app-builder-tenant-isolation.yml"
+  push:
+    branches: [feat/web-app-builder-foundation]
+    paths:
+      - "apps/web-app-builder/**"
+      - ".github/workflows/web-app-builder-tenant-isolation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-app-builder-tenant-isolation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tenant-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web-app-builder
+    env:
+      DATABASE_SSL: require
+      DATABASE_URL_TEST: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web-app-builder/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Require database secret
+        run: |
+          if [ -z "$DATABASE_URL_TEST" ]; then
+            echo "::error::Add DATABASE_URL as an encrypted repository Actions secret before running this job."
+            exit 1
+          fi
+      - name: Run PostgreSQL tenant isolation tests
+        run: npm run test:tenant-isolation
